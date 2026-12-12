@@ -148,7 +148,13 @@ runs:
         alr_version=2.1.0
         alr_filename=alr-${alr_version}-bin-${arch}-${os_lower}.zip
         curl -L -O https://github.com/alire-project/alire/releases/download/v${alr_version}/${alr_filename}
-        unzip -o ${alr_filename} "bin/alr*" -d tmp_alr
+        # Windows runners no longer have unzip in Git Bash since image
+        # 20261207, but they have 7z
+        if command -v unzip >/dev/null; then
+          unzip -o ${alr_filename} "bin/alr*" -d tmp_alr
+        else
+          7z x -y -otmp_alr ${alr_filename} "bin/alr*"
+        fi
         rm ${alr_filename}
         echo "$(pwd -W 2>/dev/null || pwd)/tmp_alr/bin" >> $GITHUB_PATH
         tmp_alr/bin/alr settings --global --set msys2.do_not_install true || \
