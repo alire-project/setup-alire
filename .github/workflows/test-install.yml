@@ -1,0 +1,33 @@
+name: Test install
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test-install:
+    name: install (${{ matrix.os }}, cache=${{ matrix.cache }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - ubuntu-latest
+          - windows-latest
+        cache: [true, false]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup with crate installation
+        uses: ./
+        with:
+          install: hello
+          cache: ${{ matrix.cache }}
+
+      # The installed executable must be in PATH
+      - run: hello
+        shell: bash

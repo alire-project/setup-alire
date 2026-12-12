@@ -31,4 +31,15 @@ the PATH. If not, one will be installed to be able to build `alr`.
 The command-line tool `alr` will be available in `PATH` after the action
 completes.
 
+To install additional crates with `alr install` (requires `alr` 2.0 or
+newer), give a space-separated list of crates:
+```yaml
+    - uses: alire-project/setup-alire@latest
+      with:
+        install: "gnatcov_bin gnatformat"
+```
+
+Installed executables are placed in `~/.alire/bin`, which is added to `PATH`.
+Installed crates are cached together with `alr` when caching is enabled.
+
 Check the [action.yml](action.yml) file for more details on the available inputs.
