@@ -40,14 +40,18 @@ jobs:
             config: {version: '1.2.2'}
             msys2: false # We don't have the option to disable install on 1.2.2
 
-          # We don't exclude the following because this way we verify that the
-          # same cache is used for both msys2 true and false on non-Windows.
-          # - os: macos-15-intel
-          #   msys2: true
-          # - os: macos-latest
-          #   msys2: true
-          # - os: ubuntu-latest
-          #   msys2: true
+          # msys2 is irrelevant on non-Windows, where the same cache must be
+          # used for msys2 true and false. Rather than having two concurrent
+          # jobs racing for the same cache key, this is verified in the
+          # second attempt of the msys2=false job (see below).
+          - os: macos-15-intel
+            msys2: true
+          - os: macos-latest
+            msys2: true
+          - os: ubuntu-latest
+            msys2: true
+          - os: ubuntu-24.04-arm
+            msys2: true
 
     runs-on: ${{ matrix.os }}
 
@@ -66,16 +70,17 @@ jobs:
           msys2:   ${{ matrix.msys2 }}
           toolchain: --disable-assistant # Smaller download for this test, this is tested in selftest.yml
 
-      # Next attemp should hit cache given the previous run
+      # Next attempt must hit the cache, either restored or saved by attempt
+      # 1. On non-Windows, msys2 is flipped to verify that it does not
+      # affect the cache key there.
 
       - name: Check action itself (attempt 2)
-        if: steps.attempt_1.outputs.cache_hit != 'true'
         id: attempt_2
         uses: ./
         with:
           version: ${{matrix.config.version}}
           branch:  ${{matrix.config.branch}}
-          msys2:   ${{ matrix.msys2 }}
+          msys2:   ${{ matrix.msys2 || runner.os != 'Windows' }}
           toolchain: --disable-assistant
 
       - name: Diagnose cache use
@@ -84,12 +89,12 @@ jobs:
           echo "Caching attempt 1: ${{steps.attempt_1.outputs.cache_hit}}"
           echo "Caching attempt 2: ${{steps.attempt_2.outputs.cache_hit}}"
 
-      # Fail if no cache was hit
-      - if: (steps.attempt_1.outputs.cache_hit != 'true') && (steps.attempt_2.outputs.cache_hit != 'true')
+      # Fail if the second attempt did not hit the cache
+      - if: steps.attempt_2.outputs.cache_hit != 'true'
         uses: actions/github-script@v3
         with:
           script: |
-              core.setFailed('FAIL: No cache hit observed')
+              core.setFailed('FAIL: No cache hit observed in attempt 2')
 
       # Check alr
       - run: |
