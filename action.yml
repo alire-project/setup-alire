@@ -34,6 +34,13 @@ inputs:
     description: Whether to reuse a cached previous install.
     required: false
     default: true
+  install:
+    description: >
+      Space-separated list of crates to install with `alr install` after
+      setup (e.g., 'gnatcov_bin gnatformat'). Installed executables are
+      placed in `~/.alire/bin`, which is added to PATH. Requires alr>=2.0.
+    required: false
+    default: ''
 
 outputs:
   cache_hit:
@@ -76,7 +83,7 @@ runs:
       id: cache-key
       shell: bash
       run: |
-        echo "key=alr[1][${{steps.find-hash.outputs.version}}][${{inputs.toolchain}}][msys2=${{steps.override.outputs.msys2}}][${{runner.os}}][${{runner.arch}}][${{steps.find-hash.outputs.hash}}]" >> $GITHUB_OUTPUT
+        echo "key=alr[1][${{steps.find-hash.outputs.version}}][${{inputs.toolchain}}][msys2=${{steps.override.outputs.msys2}}][install=${{inputs.install}}][${{runner.os}}][${{runner.arch}}][${{steps.find-hash.outputs.hash}}]" >> $GITHUB_OUTPUT
       # The first value in square brackets is to make the key unique for debugging
 
     - name: Reuse cached installation
@@ -90,10 +97,12 @@ runs:
           ~/.local/share/alire
           ./alire_install
           ~/AppData/Local/alire
+          ~/.alire
         # .cache contains msys64 install on Windows
         # .config contains the toolchain at the default location, besides index config
         # ./alire_install contains alr itself
         # ~/AppData and ./local/share/alire is used with Alire 2.0 onwards
+        # ~/.alire is the default prefix for crates installed with `install`
         # Note that '~' is recommended on Windows too: https://github.com/actions/cache
         # THESE MUST BE EXACTLY THE SAME IN SAME ORDER IN ALL CACHE-RELATED STEPS
         key: ${{steps.cache-key.outputs.key}}
@@ -221,6 +230,21 @@ runs:
         echo "$(alr exec -- gnat --version)" || true
         cd ../find_gnat/.. && rm -rf find_gnat
 
+    # Install requested crates with `alr install`. On a cache hit they are
+    # already in ~/.alire (the cache key includes the list of crates).
+    - name: Install crates
+      if: inputs.install != ''
+      shell: bash
+      run: |
+        if [[ "${{ steps.cache-output.outputs.cache_hit }}" != "true" ]]; then
+          alr -n install ${{ inputs.install }}
+        else
+          echo "Reusing crates restored from cache: ${{ inputs.install }}"
+        fi
+        path_to_add=$(cd ~ && (pwd -W 2>/dev/null || pwd))/.alire/bin
+        echo Adding to PATH: $path_to_add
+        echo "$path_to_add" >> $GITHUB_PATH
+
     # Save cache early so we can verify its proper working in a test workflow. Otherwise
     # it's not saved until workflow completion and by then it's too late.
     # When cache was hit, attempting to save will fail and emit a warning, so avoid it.
@@ -234,6 +258,7 @@ runs:
           ~/.local/share/alire
           ./alire_install
           ~/AppData/Local/alire
+          ~/.alire
         key: ${{ steps.cache-key.outputs.key }}
 
     # Verify cache was saved properly
@@ -247,6 +272,7 @@ runs:
           ~/.local/share/alire
           ./alire_install
           ~/AppData/Local/alire
+          ~/.alire
         key: ${{steps.cache-key.outputs.key}}
         lookup-only: true
         fail-on-cache-miss: false
